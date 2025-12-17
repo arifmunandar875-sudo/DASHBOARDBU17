@@ -1,0 +1,1027 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dashboard Shipment BU17</title>
+    
+    <!-- React & ReactDOM (Versi Production yang Stabil) -->
+    <script crossorigin src="https://unpkg.com/react@18.2.0/umd/react.production.min.js"></script>
+    <script crossorigin src="https://unpkg.com/react-dom@18.2.0/umd/react-dom.production.min.js"></script>
+    
+    <!-- Prop-Types (Dibutuhkan oleh Recharts) -->
+    <script src="https://unpkg.com/prop-types@15.8.1/prop-types.min.js"></script>
+    
+    <!-- Babel for JSX -->
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- Recharts for Charts -->
+    <script src="https://unpkg.com/recharts@2.12.7/umd/Recharts.js"></script>
+
+    <!-- SheetJS for parsing Excel -->
+    <script src="https://cdn.sheetjs.com/xlsx-0.20.0/package/dist/xlsx.full.min.js"></script>
+
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700&display=swap');
+        body { font-family: 'Inter', sans-serif; background-color: #f3f4f6; }
+        .card-shadow { box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06); }
+        /* CSS untuk Loading Spinner */
+        .spinner {
+            border: 4px solid #f3f3f3;
+            border-top: 4px solid #3b82f6;
+            border-radius: 50%;
+            width: 40px;
+            height: 40px;
+            animation: spin 1s linear infinite;
+        }
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+        /* Custom scrollbar for timeline */
+        .timeline-scroll {
+            /* Enable horizontal scrolling */
+            overflow-x: auto;
+            /* Hide vertical scrollbar if present */
+            overflow-y: hidden;
+            white-space: nowrap; /* Prevent items from wrapping */
+            padding-bottom: 10px; /* Space for scrollbar */
+        }
+        .timeline-scroll::-webkit-scrollbar {
+            height: 8px;
+        }
+        .timeline-scroll::-webkit-scrollbar-track {
+            background: #e5e7eb;
+            border-radius: 4px;
+        }
+        .timeline-scroll::-webkit-scrollbar-thumb {
+            background: #9ca3af;
+            border-radius: 4px;
+        }
+        .timeline-scroll::-webkit-scrollbar-thumb:hover {
+            background: #6b7280;
+        }
+        /* Custom styles for select filter */
+        .custom-select {
+            -webkit-appearance: none;
+            -moz-appearance: none;
+            appearance: none;
+            background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='%236B7280'%3E%3Cpath fill-rule='evenodd' d='M5.293 7.293a1 1 0 011.414 0L10 10.586l3.293-3.293a1 1 0 111.414 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 010-1.414z' clip-rule='evenodd'/%3E%3Csvg%3E");
+            background-repeat: no-repeat;
+            background-position: right 0.75rem center;
+            background-size: 1.5em 1.5em;
+        }
+        /* Style for the Kg/Ton toggle switch */
+        .toggle-switch {
+            position: relative;
+            display: inline-block;
+            width: 100px;
+            height: 34px;
+        }
+        .toggle-switch input {
+            opacity: 0;
+            width: 0;
+            height: 0;
+        }
+        .slider {
+            position: absolute;
+            cursor: pointer;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background-color: #3b82f6;
+            transition: .4s;
+            border-radius: 17px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 0 8px;
+            color: white;
+            font-size: 12px;
+            font-weight: 600;
+        }
+        .slider:before {
+            position: absolute;
+            content: "Kg";
+            height: 26px;
+            width: 48px;
+            left: 4px;
+            bottom: 4px;
+            background-color: white;
+            transition: .4s;
+            border-radius: 13px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            color: #3b82f6;
+        }
+        input:checked + .slider:before {
+            transform: translateX(46px);
+            content: "Ton";
+        }
+    </style>
+</head>
+<body>
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useEffect, useMemo, useCallback } = React;
+        
+        // Pastikan Recharts dimuat dengan benar
+        const RechartsObj = window.Recharts || {};
+        const { 
+            BarChart, Bar, LineChart, Line, AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer,
+            PieChart, Pie, Cell, Sector, LabelList
+        } = RechartsObj;
+
+        // --- ICON COMPONENTS ---
+        const IconUpload = () => <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>;
+        const IconTruck = () => <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="1" y="3" width="15" height="13"></rect><polygon points="16 8 20 8 23 11 23 16 16 16 16 8"></polygon><circle cx="5.5" cy="18.5" r="2.5"></circle><circle cx="18.5" cy="18.5" r="2.5"></circle></svg>;
+        const IconWeight = () => <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"/><path d="M16 12h-4"/><path d="M12 8v4"/></svg>;
+        const IconMapPin = () => <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>;
+        const IconFile = () => <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/><polyline points="14 2 14 8 20 8"/></svg>;
+        const IconAlert = () => <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>;
+        const IconCalendar = () => <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect><line x="16" y="2" x2="16" y2="6"></line><line x="8" y="2" x2="8" y2="6"></line><line x="3" y="10" x2="21" y2="10"></line></svg>;
+        const IconUser = () => <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>;
+        
+        // --- CONSTANTS ---
+        const COLORS = ['#0088FE', '#00C49F', '#FFBB28', '#FF8042', '#8884d8', '#82ca9d', '#ffc658', '#d0ed57', '#a4de6c', '#83a6ed'];
+        const MONTHS = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"];
+        const KG_PER_TON = 1000;
+        
+        // --- UTILITIES ---
+
+        // Konversi tanggal serial Excel ke objek Date
+        const excelDateToJSDate = (serial) => {
+            if (typeof serial !== 'number' || serial <= 0) return null;
+            // 25569 adalah jumlah hari antara 1/1/1900 dan 1/1/1970
+            const utc_days = Math.floor(serial - 25569);
+            const utc_value = utc_days * 86400000; // milidetik
+            const date_info = new Date(utc_value);
+            return date_info;
+        };
+
+        // Format Angka Indonesia
+        const formatNum = (num) => new Intl.NumberFormat('id-ID').format(num);
+        
+        // Format Berat (Kg atau Ton)
+        const formatWeight = (num, unit) => {
+            let value = num;
+            let label = ' Kg';
+            if (unit === 'Ton') {
+                value = num / KG_PER_TON;
+                label = ' Ton';
+            }
+            // Menggunakan formatWeight untuk menampilkan Kg/Ton dengan 2 desimal
+            const formattedValue = new Intl.NumberFormat('id-ID', { maximumFractionDigits: 2 }).format(value);
+            return `${formattedValue}${label}`;
+        }
+        
+        // Format bulan dan tahun menjadi string 'Mei 2024'
+        const formatDateKey = (date) => `${MONTHS[date.getMonth()]} ${date.getFullYear()}`;
+        const formatMonthYear = (dateString) => {
+            if (dateString === 'All') return 'Semua Waktu';
+            const [year, month] = dateString.split('-');
+            return `${MONTHS[parseInt(month) - 1]} ${year}`;
+        };
+
+        // Fungsi untuk parsing angka yang lebih agresif
+        const parseNumber = (value) => {
+            if (typeof value === 'number') return value;
+            if (!value) return 0;
+            
+            let cleanString = value.toString().trim();
+            
+            // 1. Hapus satuan, teks non-numerik, dan simbol mata uang yang umum
+            cleanString = cleanString.replace(/[A-Z,a-z,\s,Rp,$,€]/g, '');
+
+            // 2. Handle format desimal Indonesia/Eropa (koma sebagai desimal, titik sebagai ribuan)
+            // Contoh: "1.000,50" -> "1000.50"
+            if (cleanString.includes('.') && cleanString.includes(',')) {
+                 // Hapus pemisah ribuan (titik)
+                cleanString = cleanString.replace(/\./g, '');
+                // Ganti pemisah desimal (koma) menjadi titik
+                cleanString = cleanString.replace(/,/g, '.');
+            } else if (cleanString.includes(',')) {
+                // Jika hanya ada koma, asumsikan itu adalah pemisah desimal
+                cleanString = cleanString.replace(/,/g, '.');
+            }
+            
+            // 3. Parse hasilnya menjadi float
+            const parsed = parseFloat(cleanString);
+            return isNaN(parsed) ? 0 : parsed;
+        };
+
+        // Custom Label component for BarChart
+        const CustomBarLabel = ({ x, y, width, height, value, dataKey, unit }) => {
+            const isVertical = dataKey === 'count' && width > height; // Check if it's a vertical bar chart (Charts 1, 4)
+            const isHorizontal = dataKey === 'count' && height > width; // Check if it's a horizontal bar chart (Chart 2)
+            
+            const formattedValue = isVertical ? formatNum(value) : (
+                dataKey === 'count' ? formatNum(value) : formatWeight(value, unit)
+            );
+            
+            const positionX = isHorizontal ? x + width + 5 : x + width / 2;
+            const positionY = isHorizontal ? y + height / 2 + 4 : y - 6;
+
+            return (
+                <text 
+                    x={positionX} 
+                    y={positionY} 
+                    fill="#666" 
+                    textAnchor={isHorizontal ? "start" : "middle"} 
+                    dominantBaseline={isHorizontal ? "middle" : "auto"} 
+                    fontSize={10}
+                    fontWeight="bold"
+                >
+                    {dataKey === 'count' ? formatNum(value) : formatWeight(value, unit)}
+                </text>
+            );
+        };
+
+        // Custom Label component for LineChart (Chart 3)
+        const CustomLineLabel = ({ x, y, value }) => (
+            <text 
+                x={x} 
+                y={y - 10} 
+                fill="#FF8042" 
+                textAnchor="middle" 
+                fontSize={10} 
+                fontWeight="bold"
+            >
+                {formatNum(value)}
+            </text>
+        );
+
+        // Custom Label for Pie Chart (Tonnage Share)
+        const renderCustomizedLabel = ({ cx, cy, midAngle, innerRadius, outerRadius, percent, index, payload, unit }) => {
+            // FIX: Check if payload is an array (which it is when called by Pie component for slices)
+            if (!Array.isArray(payload)) return null; 
+
+            const radius = innerRadius + (outerRadius - innerRadius) * 0.5;
+            const x = cx + radius * Math.cos(-midAngle * Math.PI / 180);
+            const y = cy + radius * Math.sin(-midAngle * Math.PI / 180);
+
+            // Jangan tampilkan label jika persentase terlalu kecil
+            if (percent < 0.05) return null; 
+
+            return (
+                <text x={x} y={y} fill="white" textAnchor={x > cx ? 'start' : 'end'} dominantBaseline="central" fontSize={10} fontWeight="bold">
+                    {`${(percent * 100).toFixed(1)}%`} 
+                </text>
+            );
+        };
+
+
+        // --- COMPONENTS ---
+
+        // Komponen Loading
+        const LoadingSpinner = () => (
+            <div className="bg-white p-10 rounded-xl shadow-2xl max-w-sm w-full text-center flex flex-col items-center">
+                <div className="spinner mb-4"></div>
+                <h2 className="text-xl font-semibold text-gray-800">Processing Data...</h2>
+                <p className="text-sm text-gray-500 mt-2">Memuat dan menganalisis data Excel Anda. Mohon tunggu sebentar.</p>
+            </div>
+        );
+
+        const KpiCard = ({ title, value, sub, icon, color }) => (
+            <div className="bg-white p-6 rounded-xl card-shadow flex items-start justify-between">
+                <div>
+                    <p className="text-sm font-medium text-gray-500 mb-1">{title}</p>
+                    <h2 className="text-2xl font-bold text-gray-800">{value}</h2>
+                    <p className="text-xs text-gray-400 mt-1">{sub}</p>
+                </div>
+                <div className={`p-3 rounded-lg ${color}`}>
+                    {icon}
+                </div>
+            </div>
+        );
+
+        // Komponen Filter dan Toggle
+        const FiltersAndToggle = ({ monthlyKeys, selectedMonthYear, setSelectedMonthYear, customerKeys, selectedCustomer, setSelectedCustomer, weightUnit, setWeightUnit }) => {
+            const allMonthsKey = "All";
+
+            return (
+                <div className="bg-white p-4 rounded-xl card-shadow space-y-4">
+                    
+                    <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+                        {/* Filter Customer */}
+                        <div className="flex items-center gap-2 flex-shrink-0">
+                            <IconUser className="text-gray-500" />
+                            <label htmlFor="customer-filter" className="text-sm font-semibold text-gray-700">Filter Customer:</label>
+                            <div className="relative flex-grow max-w-sm">
+                                <select
+                                    id="customer-filter"
+                                    value={selectedCustomer}
+                                    onChange={(e) => setSelectedCustomer(e.target.value)}
+                                    className="custom-select w-full px-4 py-2 text-sm font-medium rounded-lg border border-gray-300 bg-white text-gray-700 focus:ring-blue-500 focus:border-blue-500"
+                                >
+                                    <option value="All">Semua Customer</option>
+                                    {customerKeys.map(customer => (
+                                        <option key={customer} value={customer}>{customer}</option>
+                                    ))}
+                                </select>
+                            </div>
+                        </div>
+
+                        {/* Weight Unit Toggle */}
+                        <div className="flex items-center gap-4">
+                            <span className="text-sm font-semibold text-gray-700">Unit Berat:</span>
+                            <label className="toggle-switch">
+                                <input 
+                                    type="checkbox" 
+                                    checked={weightUnit === 'Ton'} 
+                                    onChange={(e) => setWeightUnit(e.target.checked ? 'Ton' : 'Kg')}
+                                />
+                                <span className="slider">
+                                    <span>Kg</span>
+                                    <span>Ton</span>
+                                </span>
+                            </label>
+                        </div>
+                    </div>
+
+
+                    {/* Filter Bulan (Timeline - Baru) */}
+                    <div className="border-t pt-4 mt-4">
+                        <div className="flex items-center gap-2 mb-3">
+                            <IconCalendar className="text-gray-500" />
+                            <span className="text-sm font-semibold text-gray-700">Filter Timeline:</span>
+                        </div>
+                        <div className="timeline-scroll">
+                            {/* Tombol 'Semua Waktu' */}
+                            <button
+                                key={allMonthsKey}
+                                onClick={() => setSelectedMonthYear(allMonthsKey)}
+                                className={`
+                                    inline-block px-4 py-2 text-sm font-semibold rounded-full mr-2 transition-colors duration-150 whitespace-nowrap
+                                    ${selectedMonthYear === allMonthsKey 
+                                        ? 'bg-blue-600 text-white shadow-md' 
+                                        : 'bg-gray-100 text-gray-700 hover:bg-blue-50 hover:text-blue-600'
+                                    }
+                                `}
+                            >
+                                Semua Waktu
+                            </button>
+
+                            {/* Tombol Bulan/Tahun */}
+                            {monthlyKeys.map(key => (
+                                <button
+                                    key={key}
+                                    onClick={() => setSelectedMonthYear(key)}
+                                    className={`
+                                        inline-block px-4 py-2 text-sm font-semibold rounded-full mr-2 transition-colors duration-150 whitespace-nowrap
+                                        ${selectedMonthYear === key 
+                                            ? 'bg-blue-600 text-white shadow-md' 
+                                            : 'bg-gray-100 text-gray-700 hover:bg-blue-50 hover:text-blue-600'
+                                        }
+                                    `}
+                                >
+                                    {formatMonthYear(key)}
+                                </button>
+                            ))}
+                        </div>
+                    </div>
+                </div>
+            );
+        };
+
+
+        const App = () => {
+            const [data, setData] = useState([]);
+            const [fileName, setFileName] = useState(null);
+            const [loading, setLoading] = useState(false);
+            const [error, setError] = useState(null);
+            const [selectedMonthYear, setSelectedMonthYear] = useState('All'); // 'YYYY-MM' format
+            const [selectedCustomer, setSelectedCustomer] = useState('All'); // Customer Name
+            const [weightUnit, setWeightUnit] = useState('Kg'); // New State: 'Kg' or 'Ton'
+
+            // Cek jika Recharts gagal dimuat
+            if (!RechartsObj.BarChart) {
+                return (
+                    <div className="p-8 text-center text-red-600 bg-red-50 min-h-screen flex flex-col justify-center items-center">
+                        <h2 className="text-xl font-bold mb-2">Error Memuat Library Grafik</h2>
+                        <p>Gagal memuat Recharts. Mohon refresh halaman ini.</p>
+                    </div>
+                );
+            }
+
+            const handleFileUpload = (e) => {
+                const file = e.target.files[0];
+                if (!file) return;
+
+                setLoading(true);
+                setError(null);
+                setFileName(file.name);
+                setSelectedMonthYear('All'); // Reset filter saat upload
+                setSelectedCustomer('All'); // Reset filter customer saat upload
+
+                const reader = new FileReader();
+                reader.onload = (evt) => {
+                    try {
+                        const bstr = evt.target.result;
+                        // Menggunakan { header: 1 } untuk membaca sebagai array of arrays
+                        const workbook = XLSX.read(bstr, { type: 'binary' });
+
+                        let sheetName = "Shipment BU17";
+                        if (!workbook.SheetNames.includes(sheetName)) {
+                            const similar = workbook.SheetNames.find(n => n.toLowerCase().includes("shipment"));
+                            sheetName = similar || workbook.SheetNames[0];
+                            if(sheetName !== "Shipment BU17") {
+                                console.warn(`Sheet "Shipment BU17" tidak ditemukan. Menggunakan: ${sheetName}`);
+                            }
+                        }
+
+                        const worksheet = workbook.Sheets[sheetName];
+                        if (!worksheet) {
+                             setError(`Worksheet "${sheetName}" tidak ditemukan di file.`);
+                             setData([]);
+                             return;
+                        }
+                        
+                        // 1. Parsing data sebagai array of arrays untuk akses berdasarkan indeks kolom
+                        const rawData = XLSX.utils.sheet_to_json(worksheet, { header: 1, raw: false });
+
+                        // 2. Data dimulai dari baris ke-2 (indeks 1), melewatkan baris header
+                        const dataRows = rawData.length > 0 ? rawData.slice(1) : [];
+
+                        // Map untuk Agregasi: Key = Shipment Number (Kolom C)
+                        const aggregatedMap = new Map();
+
+                        // INDICES MAPPING: (1-indexed -> 0-indexed)
+                        // C (Shipment Number/ID) -> Index 2  <-- KEY FOR AGGREGATION
+                        // E (Customer Name) -> Index 4
+                        // F (Lokasi) -> Index 5
+                        // M (Tanggal Kirim) -> Index 12
+                        // R (Carrier) -> Index 17
+                        // I (Net Weight) -> Index 8 
+
+                        const WEIGHT_INDEX = 8; // Kolom I (Net Weight)
+
+                        dataRows.forEach(row => {
+                            // C (Shipment Number): Key untuk agregasi (INDEX 2)
+                            const shipmentNumber = (row[2] || '').toString().trim(); 
+                            if (!shipmentNumber) return;
+
+                            // I (Berat): Nilai yang diakumulasi (INDEX 8)
+                            const weight = parseNumber(row[WEIGHT_INDEX]); 
+
+                            // E (Customer): INDEX 4
+                            const customerName = (row[4] || 'Unknown Customer').toString().trim();
+                            // F (Lokasi): INDEX 5
+                            const location = (row[5] || 'Unknown Location').toString().trim();
+                            // R (Carrier): INDEX 17
+                            const carrier = (row[17] || 'TBA').toString().trim();
+                            // M (Tanggal Kirim): INDEX 12
+                            const rawDate = row[12]; 
+
+                            let shipmentDate = null;
+                            let monthYearKey = null;
+
+                            // --- Date Parsing ---
+                            if (rawDate) {
+                                let dateObj = excelDateToJSDate(rawDate);
+                                if (!dateObj) {
+                                    const parsedDate = new Date(rawDate);
+                                    if (!isNaN(parsedDate)) {
+                                        dateObj = parsedDate;
+                                    }
+                                }
+
+                                if (dateObj) {
+                                    shipmentDate = dateObj;
+                                    const year = dateObj.getFullYear();
+                                    const month = String(dateObj.getMonth() + 1).padStart(2, '0'); 
+                                    monthYearKey = `${year}-${month}`;
+                                }
+                            }
+                            // --- End Date Parsing ---
+
+
+                            if (!aggregatedMap.has(shipmentNumber)) {
+                                // Jika Shipment Number baru, inisialisasi entri
+                                aggregatedMap.set(shipmentNumber, {
+                                    shipmentNumber,
+                                    customerName,
+                                    location,
+                                    carrier,
+                                    shipmentDate,
+                                    monthYearKey,
+                                    weight: weight, // Berat awal
+                                });
+                            } else {
+                                // Jika Shipment Number sudah ada, tambahkan berat
+                                const existing = aggregatedMap.get(shipmentNumber);
+                                
+                                // AKUMULASI BERAT (Wajib)
+                                existing.weight += weight;
+                                
+                                // Ambil metadata dari baris saat ini jika yang existing belum ada
+                                if (!existing.shipmentDate && shipmentDate) {
+                                    existing.shipmentDate = shipmentDate;
+                                    existing.monthYearKey = monthYearKey;
+                                } 
+                                // Ambil nama customer/lokasi/carrier dari baris yang diproses jika existing masih kosong
+                                existing.customerName = existing.customerName || customerName;
+                                existing.location = existing.location || location;
+                                existing.carrier = existing.carrier !== 'TBA' ? existing.carrier : carrier; // Prioritaskan Carrier yang bukan 'TBA'
+
+                                aggregatedMap.set(shipmentNumber, existing);
+                            }
+                        });
+
+
+                        const finalData = Array.from(aggregatedMap.values()).filter(item => item.weight > 0);
+
+                        if (finalData.length === 0) {
+                            setError("Tidak ada data pengiriman valid yang ditemukan setelah agregasi. Pastikan Shipment Number (C) dan Berat (I) terisi.");
+                            setData([]);
+                        } else {
+                            setData(finalData);
+                        }
+
+                    } catch (err) {
+                        setError("Gagal membaca file. Pastikan file Excel valid dan tidak rusak.");
+                        console.error("File processing error:", err);
+                        setData([]);
+                    } finally {
+                        setLoading(false);
+                    }
+                };
+                reader.onerror = () => {
+                    setError("Gagal membaca file. Error pada FileReader.");
+                    setLoading(false);
+                    setData([]);
+                };
+                reader.readAsBinaryString(file);
+            };
+
+            // --- EKSTRAKSI KUNCI FILTER YANG TERSEDIA ---
+            const monthlyKeys = useMemo(() => {
+                const keys = [...new Set(data.map(item => item.monthYearKey))].filter(key => key !== null).sort();
+                return keys;
+            }, [data]);
+
+            const customerKeys = useMemo(() => {
+                const keys = [...new Set(data.map(item => item.customerName))].sort();
+                return keys;
+            }, [data]);
+
+
+            // --- FILTERING DATA BERDASARKAN TIMELINE & CUSTOMER ---
+            const filteredData = useMemo(() => {
+                return data.filter(item => {
+                    const monthMatch = selectedMonthYear === 'All' || item.monthYearKey === selectedMonthYear;
+                    const customerMatch = selectedCustomer === 'All' || item.customerName === selectedCustomer;
+                    return monthMatch && customerMatch;
+                });
+            }, [data, selectedMonthYear, selectedCustomer]);
+            
+            // --- KALKULASI STATISTIK BERDASARKAN filteredData ---
+            const stats = useMemo(() => {
+                // Grand Total Weight diambil dari Kolom I (Weight)
+                const totalWeight = filteredData.reduce((acc, curr) => acc + curr.weight, 0);
+                
+                // Total Shipment dihitung dari jumlah baris AGGREGASI UNIK yang valid
+                const totalShipment = filteredData.length; 
+                
+                // 1. Shipment per Bulan (Data Mentah - hanya dari 'data' penuh, tidak 'filteredData')
+                const monthlyShipmentCountMap = {};
+                const monthlyShipmentWeightMap = {}; // NEW: Untuk Chart Weight Trend (Chart 5)
+
+                data.forEach(item => {
+                    if (item.monthYearKey) {
+                        const key = item.monthYearKey; 
+                        
+                        // Count
+                        if (!monthlyShipmentCountMap[key]) monthlyShipmentCountMap[key] = { name: formatMonthYear(key), count: 0, monthYearKey: key, weight: 0 };
+                        monthlyShipmentCountMap[key].count += 1;
+                        
+                        // Weight (NEW)
+                        if (!monthlyShipmentWeightMap[key]) monthlyShipmentWeightMap[key] = { name: formatMonthYear(key), weight: 0, monthYearKey: key };
+                        monthlyShipmentWeightMap[key].weight += item.weight;
+                    }
+                });
+                
+                // Trend Count (Chart 1 - Full Data)
+                const monthlyShipmentCountData = Object.values(monthlyShipmentCountMap)
+                    .sort((a, b) => a.monthYearKey.localeCompare(b.monthYearKey));
+                
+                // Trend Weight (Chart 5 - Full Data) - Menggunakan data dari WeightMap yang sudah disort
+                const monthlyShipmentWeightData = Object.values(monthlyShipmentWeightMap)
+                    .sort((a, b) => a.monthYearKey.localeCompare(b.monthYearKey));
+                       
+                // 2. Grouping by Carrier COUNT & Carrier WEIGHT (Untuk Chart 2 & 6)
+                const carrierCountMap = {};
+                const carrierWeightMap = {};
+                filteredData.forEach(item => {
+                    const carrier = item.carrier || 'TBA';
+                    
+                    // Count (Chart 2)
+                    if (!carrierCountMap[carrier]) carrierCountMap[carrier] = { name: carrier, count: 0 };
+                    carrierCountMap[carrier].count += 1;
+                    
+                    // Weight (Chart 6 - Pie Chart)
+                    if (!carrierWeightMap[carrier]) carrierWeightMap[carrier] = { name: carrier, weight: 0 };
+                    carrierWeightMap[carrier].weight += item.weight;
+                });
+                const carrierCountData = Object.values(carrierCountMap).sort((a, b) => b.count - a.count).slice(0, 10);
+                const carrierWeightDataFull = Object.values(carrierWeightMap).sort((a, b) => b.weight - a.weight);
+                const carrierWeightDataTop5 = carrierWeightDataFull.slice(0, 5);
+                
+                // Hitung "Others" untuk Pie Chart
+                let othersWeight = 0;
+                if (carrierWeightDataFull.length > 5) {
+                    othersWeight = carrierWeightDataFull.slice(5).reduce((sum, item) => sum + item.weight, 0);
+                    carrierWeightDataTop5.push({ name: `Lainnya (${carrierWeightDataFull.length - 5})`, weight: othersWeight });
+                }
+
+
+                // 3. Grouping by Location COUNT for Line Chart (Distribusi Area - Chart 3)
+                const locationMap = {};
+                filteredData.forEach(item => {
+                    if (!locationMap[item.location]) locationMap[item.location] = { name: item.location, count: 0 };
+                    locationMap[item.location].count += 1;
+                });
+                const locationData = Object.values(locationMap).sort((a, b) => b.count - a.count).slice(0, 10); // Top 10 locations
+
+
+                // 4. Grouping by Customer WEIGHT (Chart 4)
+                const customerMap = {};
+                filteredData.forEach(item => {
+                    const shortName = item.customerName.length > 20 ? item.customerName.substring(0, 20) + '...' : item.customerName;
+                    if (!customerMap[item.customerName]) customerMap[item.customerName] = { name: shortName, fullName: item.customerName, weight: 0 };
+                    customerMap[item.customerName].weight += item.weight;
+                });
+                const customerWeightData = Object.values(customerMap).sort((a, b) => b.weight - a.weight).slice(0, 10); // Top 10 customers by weight
+
+
+                return {
+                    totalWeight,
+                    totalShipment,
+                    uniqueCarriers: Object.keys(carrierCountMap).length,
+                    topLocation: locationData.length > 0 ? locationData[0].name : '-',
+                    carrierCountData,
+                    carrierWeightDataTop5, // Data untuk Pie Chart
+                    monthlyShipmentCountData, // Trend Count
+                    monthlyShipmentWeightData, // Trend Weight (NEW)
+                    locationData,
+                    customerWeightData,
+                };
+            }, [filteredData, data]);
+
+            // Format Y-Axis dan Tooltip untuk Chart Berat
+            const getYAxisFormatter = useCallback((value) => {
+                return weightUnit === 'Ton' ? formatWeight(value, 'Ton').replace(' Ton', '') : formatWeight(value, 'Kg').replace(' Kg', '');
+            }, [weightUnit]);
+
+            const getTooltipFormatter = useCallback((value, name, props) => {
+                if (props.dataKey === 'count') {
+                    return [formatNum(value), name];
+                }
+                return [formatWeight(value, weightUnit), name];
+            }, [weightUnit]);
+            
+            // Format KPI Card Berat
+            const formattedTotalWeight = useMemo(() => {
+                return formatWeight(stats.totalWeight, weightUnit);
+            }, [stats.totalWeight, weightUnit]);
+
+
+            if (loading) {
+                return (
+                    <div className="min-h-screen flex items-center justify-center bg-slate-100 p-6">
+                        <LoadingSpinner />
+                    </div>
+                );
+            }
+
+            if (data.length === 0) {
+                return (
+                    <div className="min-h-screen flex items-center justify-center bg-slate-100 p-6">
+                        <div className="bg-white p-8 rounded-xl shadow-lg max-w-lg w-full text-center">
+                            <div className="mb-6 flex justify-center">
+                                <div className="p-4 bg-blue-100 rounded-full text-blue-600">
+                                    <IconUpload />
+                                </div>
+                            </div>
+                            <h1 className="text-2xl font-bold text-gray-800 mb-2">Dashboard Logistik BU17</h1>
+                            <p className="text-gray-500 mb-6">
+                                Upload file Excel (xlsx) kamu. Sistem akan membaca sheet "Shipment BU17" dan memvisualisasikan datanya.
+                            </p>
+                            
+                            {error && (
+                                <div className="mb-4 p-3 bg-red-100 text-red-700 rounded-lg flex items-center justify-center gap-2 text-sm">
+                                    <IconAlert className="w-5 h-5"/> {error}
+                                </div>
+                            )}
+
+                            <label className="block w-full cursor-pointer bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 px-4 rounded-lg transition duration-200">
+                                Pilih File Excel
+                                <input type="file" accept=".xlsx, .xls, .csv" onChange={handleFileUpload} className="hidden" />
+                            </label>
+                            <p className="mt-4 text-xs text-gray-400">
+                                **Penting:** Aplikasi menggunakan akses berdasarkan posisi kolom: Shipment No. Agregasi (**Kolom C**), Tanggal Kirim (**Kolom M**), Berat (**Kolom I - Net Weight**), Customer Name (**Kolom E**), Lokasi (**Kolom F**), dan Carrier (**Kolom R**).
+                            </p>
+                        </div>
+                    </div>
+                );
+            }
+
+            return (
+                <div className="min-h-screen bg-slate-50 pb-12">
+                    {/* Header */}
+                    <header className="bg-white border-b border-gray-200 px-6 py-4 flex justify-between items-center sticky top-0 z-50">
+                        <div>
+                            <h1 className="text-2xl font-bold text-gray-800 flex items-center gap-2">
+                                <IconTruck /> Dashboard Logistik
+                            </h1>
+                            <p className="text-sm text-gray-500 mt-1">
+                                Shipment BU17 Analysis &bull; <span className="font-semibold text-blue-600">{fileName}</span>
+                                <span className="ml-4 px-3 py-1 bg-purple-100 text-purple-700 rounded-full text-xs font-semibold">
+                                    Data Aktif: {formatMonthYear(selectedMonthYear)} {selectedCustomer !== 'All' ? `(${selectedCustomer})` : ''}
+                                </span>
+                            </p>
+                        </div>
+                        <button 
+                            onClick={() => setData([])} 
+                            className="text-sm text-red-500 hover:text-red-700 font-medium px-4 py-2 border border-red-200 rounded-lg hover:bg-red-50 transition duration-150"
+                        >
+                            Reset Upload
+                        </button>
+                    </header>
+
+                    <main className="container mx-auto px-4 mt-8 space-y-6">
+                        
+                        {/* Filter Component (Timeline & Customer) */}
+                        <FiltersAndToggle
+                            monthlyKeys={monthlyKeys} 
+                            selectedMonthYear={selectedMonthYear} 
+                            setSelectedMonthYear={setSelectedMonthYear}
+                            customerKeys={customerKeys}
+                            selectedCustomer={selectedCustomer}
+                            setSelectedCustomer={setSelectedCustomer}
+                            weightUnit={weightUnit}
+                            setWeightUnit={setWeightUnit}
+                        />
+
+                        {/* KPI Cards (4 Cards) */}
+                        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+                            <KpiCard 
+                                title={`Total Tonnage (Net Weight - ${weightUnit})`} 
+                                value={formattedTotalWeight} 
+                                sub="Berat Total (Kolom I) Sesuai Filter"
+                                icon={<IconWeight />}
+                                color="bg-emerald-100 text-emerald-600"
+                            />
+                            <KpiCard 
+                                title="Total Shipment (Count)" 
+                                value={formatNum(stats.totalShipment)} 
+                                sub="Jumlah Transaksi Unik Berdasarkan Kolom C"
+                                icon={<IconFile />}
+                                color="bg-blue-100 text-blue-600"
+                            />
+                            <KpiCard 
+                                title="Active Carriers" 
+                                value={stats.uniqueCarriers} 
+                                sub="Vendor Trucking Sesuai Filter"
+                                icon={<IconTruck />}
+                                color="bg-orange-100 text-orange-600"
+                            />
+                            <KpiCard 
+                                title="Top Destination" 
+                                value={stats.topLocation} 
+                                sub="Area Dominan Sesuai Filter"
+                                icon={<IconMapPin />}
+                                color="bg-purple-100 text-purple-600"
+                            />
+                        </div>
+
+                        {/* CHART ROW 1: Trend Count & Carrier Count (2x Chart) */}
+                        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                            {/* CHART 1: Shipment per Bulan (Full Data) - TIDAK terpengaruh filter Customer */}
+                            <div className="bg-white p-6 rounded-xl card-shadow">
+                                <h3 className="text-lg font-bold text-gray-700 mb-4">1. Trend Total Shipment Count per Bulan (Semua Data)</h3>
+                                <div className="h-64">
+                                    <ResponsiveContainer width="100%" height="100%">
+                                        <BarChart data={stats.monthlyShipmentCountData} margin={{ top: 10, right: 10, left: 0, bottom: 5 }}>
+                                            <CartesianGrid strokeDasharray="3 3" vertical={false} />
+                                            <XAxis dataKey="name" stroke="#4b5563" tick={{fontSize: 10}} />
+                                            <YAxis tickFormatter={(value) => formatNum(value)} stroke="#4b5563" tick={{fontSize: 10}} />
+                                            <Tooltip formatter={(value) => [formatNum(value), 'Total Shipment']} contentStyle={{borderRadius: '8px', boxShadow: '0 4px 8px rgba(0,0,0,0.1)'}} />
+                                            <Legend wrapperStyle={{fontSize: '10px'}}/>
+                                            <Bar dataKey="count" name="Shipment Count" fill="#10b981" radius={[4, 4, 0, 0]}>
+                                                {/* Label untuk Chart 1 (Vertical Bar Chart - Count) */}
+                                                <LabelList dataKey="count" content={<CustomBarLabel dataKey="count" unit={weightUnit} />} />
+                                            </Bar>
+                                        </BarChart>
+                                    </ResponsiveContainer>
+                                </div>
+                            </div>
+                            
+                            {/* CHART 2: Carrier/Shipment Count (Top 10) */}
+                            <div className="bg-white p-6 rounded-xl card-shadow">
+                                <h3 className="text-lg font-bold text-gray-700 mb-4">2. Total Shipment (Count) per Carrier (Top 10)</h3>
+                                <div className="h-64">
+                                    <ResponsiveContainer width="100%" height="100%">
+                                        <BarChart data={stats.carrierCountData} layout="vertical" margin={{ top: 5, right: 40, left: 20, bottom: 5 }}>
+                                            <CartesianGrid strokeDasharray="3 3" horizontal={true} vertical={false} />
+                                            <XAxis type="number" tickFormatter={(value) => formatNum(value)} tick={{fontSize: 10}} />
+                                            <YAxis dataKey="name" type="category" width={80} tick={{fontSize: 9}} />
+                                            <Tooltip formatter={(value) => [formatNum(value), 'Total Shipment']} contentStyle={{borderRadius: '8px', boxShadow: '0 4px 8px rgba(0,0,0,0.1)'}} />
+                                            <Bar dataKey="count" name="Shipment Count" fill="#0088FE" radius={[0, 4, 4, 0]} barSize={15}>
+                                                {/* Label untuk Chart 2 (Horizontal Bar Chart - Count) */}
+                                                <LabelList dataKey="count" content={<CustomBarLabel dataKey="count" unit={weightUnit} />} />
+                                            </Bar>
+                                        </BarChart>
+                                    </ResponsiveContainer>
+                                </div>
+                            </div>
+                        </div>
+
+
+                        {/* CHARTS ROW 2: Trend Weight (NEW) & Carrier Weight Share (PIE CHART - NEW) */}
+                        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                            {/* CHART 3 (Trend Berat) */}
+                            <div className="bg-white p-6 rounded-xl card-shadow">
+                                <h3 className="text-lg font-bold text-gray-700 mb-4">3. Trend Total Berat per Bulan (Semua Data, Unit: {weightUnit})</h3>
+                                <div className="h-64">
+                                    <ResponsiveContainer width="100%" height="100%">
+                                        <AreaChart data={stats.monthlyShipmentWeightData} margin={{ top: 15, right: 10, left: 0, bottom: 5 }}>
+                                            <CartesianGrid strokeDasharray="3 3" />
+                                            <XAxis dataKey="name" stroke="#4b5563" tick={{fontSize: 10}} />
+                                            <YAxis 
+                                                tickFormatter={getYAxisFormatter} 
+                                                stroke="#4b5563" 
+                                                label={{ value: `Berat (${weightUnit})`, angle: -90, position: 'insideLeft', fontSize: 9 }} 
+                                                tick={{fontSize: 10}}
+                                            />
+                                            <Tooltip formatter={getTooltipFormatter} contentStyle={{borderRadius: '8px', boxShadow: '0 4px 8px rgba(0,0,0,0.1)'}} />
+                                            <Area type="monotone" dataKey="weight" name="Total Berat" stroke="#FF8042" fill="#FF804250" strokeWidth={2} activeDot={{ r: 4 }} />
+                                        </AreaChart>
+                                    </ResponsiveContainer>
+                                </div>
+                            </div>
+                            
+                            {/* CHART 4 (Tonnage Share per Carrier) */}
+                            <div className="bg-white p-6 rounded-xl card-shadow">
+                                <h3 className="text-lg font-bold text-gray-700 mb-4">4. Persentase Share Berat per Carrier (Top 5, Unit: {weightUnit})</h3>
+                                <div className="h-64 flex justify-center items-center">
+                                    <ResponsiveContainer width="100%" height="100%">
+                                        <PieChart margin={{ top: 10, right: 10, left: 10, bottom: 10 }}>
+                                            <Pie
+                                                data={stats.carrierWeightDataTop5}
+                                                dataKey="weight"
+                                                nameKey="name"
+                                                cx="50%"
+                                                cy="50%"
+                                                innerRadius={60}
+                                                outerRadius={80}
+                                                fill="#8884d8"
+                                                labelLine={false}
+                                                // FIX: Mengirim unit weight ke label kustom
+                                                label={(props) => renderCustomizedLabel({...props, unit: weightUnit})} 
+                                                isAnimationActive={true}
+                                            >
+                                                {stats.carrierWeightDataTop5.map((entry, index) => (
+                                                    <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
+                                                ))}
+                                            </Pie>
+                                            <Tooltip 
+                                                formatter={(value, name, props) => [formatWeight(value, weightUnit), props.payload.name]} 
+                                                contentStyle={{borderRadius: '8px', boxShadow: '0 4px 8px rgba(0,0,0,0.1)'}} 
+                                            />
+                                            <Legend layout="vertical" align="right" verticalAlign="middle" wrapperStyle={{fontSize: '11px', lineHeight: '14px', maxWidth: '120px'}} />
+                                        </PieChart>
+                                    </ResponsiveContainer>
+                                </div>
+                            </div>
+                        </div>
+
+                        {/* CHARTS ROW 3: Customer Weight & Location Count (Re-arranged) */}
+                         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                            {/* CHART 5 (Top Customer by Weight) */}
+                            <div className="bg-white p-6 rounded-xl card-shadow">
+                                <h3 className="text-lg font-bold text-gray-700 mb-4">5. Total Berat Customer (Top 10, Unit: {weightUnit})</h3>
+                                <div className="h-64">
+                                    <ResponsiveContainer width="100%" height="100%">
+                                        <BarChart data={stats.customerWeightData} margin={{ top: 20, right: 10, left: 0, bottom: 40 }}>
+                                            <CartesianGrid strokeDasharray="3 3" vertical={false} />
+                                            <XAxis 
+                                                dataKey="name" 
+                                                tick={{fontSize: 9}} 
+                                                interval={0} 
+                                                angle={-30} 
+                                                textAnchor="end"
+                                                height={40}
+                                                stroke="#4b5563"
+                                            />
+                                            <YAxis 
+                                                tickFormatter={getYAxisFormatter} 
+                                                stroke="#4b5563" 
+                                                tick={{fontSize: 10}} 
+                                                label={{ value: `Berat (${weightUnit})`, angle: -90, position: 'insideLeft', fontSize: 9 }} 
+                                            />
+                                            <Tooltip 
+                                                labelFormatter={(label, payload) => {
+                                                    if (payload && payload.length > 0) return payload[0].payload.fullName;
+                                                    return label;
+                                                }} 
+                                                formatter={getTooltipFormatter}
+                                                contentStyle={{borderRadius: '8px', boxShadow: '0 4px 8px rgba(0,0,0,0.1)'}}
+                                            />
+                                            <Bar dataKey="weight" name="Total Berat" fill="#FFBB28" radius={[4, 4, 0, 0]} barSize={20}>
+                                                {/* Label untuk Chart 5 (Vertical Bar Chart - Weight) */}
+                                                <LabelList dataKey="weight" content={<CustomBarLabel dataKey="weight" unit={weightUnit} />} />
+                                            </Bar>
+                                        </BarChart>
+                                    </ResponsiveContainer>
+                                </div>
+                            </div>
+                            
+                            {/* CHART 6 (Location Distribution) - Menggunakan LineChart */}
+                            <div className="bg-white p-6 rounded-xl card-shadow">
+                                <h3 className="text-lg font-bold text-gray-700 mb-4">6. Distribusi Area/Lokasi Kiriman (Top 10 - Count)</h3>
+                                <div className="h-64">
+                                    <ResponsiveContainer width="100%" height="100%">
+                                        <LineChart data={stats.locationData} margin={{ top: 15, right: 10, left: 0, bottom: 5 }}>
+                                            <CartesianGrid strokeDasharray="3 3" />
+                                            <XAxis 
+                                                dataKey="name" 
+                                                stroke="#4b5563" 
+                                                interval={0} 
+                                                angle={-15} 
+                                                textAnchor="end" 
+                                                height={40} 
+                                                tick={{fontSize: 9}} 
+                                            />
+                                            <YAxis 
+                                                tickFormatter={(value) => formatNum(value)} 
+                                                stroke="#4b5563" 
+                                                label={{ value: 'Jumlah Shipment', angle: -90, position: 'insideLeft', fontSize: 9 }} 
+                                                tick={{fontSize: 10}}
+                                            />
+                                            <Tooltip formatter={(value) => [formatNum(value), 'Jumlah Shipment']} contentStyle={{borderRadius: '8px', boxShadow: '0 4px 8px rgba(0,0,0,0.1)'}} />
+                                            <Legend wrapperStyle={{fontSize: '10px'}}/>
+                                            <Line type="monotone" dataKey="count" name="Shipment Count" stroke="#FF8042" strokeWidth={2} activeDot={{ r: 4 }}>
+                                                {/* Label untuk Chart 6 (Line Chart - Count) */}
+                                                <LabelList dataKey="count" content={<CustomLineLabel />} />
+                                            </Line>
+                                        </LineChart>
+                                    </ResponsiveContainer>
+                                </div>
+                            </div>
+                        </div>
+
+
+                        {/* Data Table */}
+                        <div className="bg-white rounded-xl card-shadow overflow-hidden">
+                            <div className="p-6 border-b border-gray-100 flex justify-between items-center">
+                                <h3 className="text-lg font-bold text-gray-700">Detail Data Shipment (Sesuai Filter)</h3>
+                                <span className="text-sm font-semibold text-blue-600 bg-blue-50 px-3 py-1 rounded-full">{formatNum(filteredData.length)} records</span>
+                            </div>
+                            <div className="overflow-x-auto max-h-96">
+                                <table className="w-full text-sm text-left text-gray-500">
+                                    <thead className="text-xs text-gray-700 uppercase bg-gray-50 sticky top-0">
+                                        <tr>
+                                            <th className="px-6 py-3">Shipment No (Kolom C - Unique)</th>
+                                            <th className="px-6 py-3">Customer (Kolom E)</th>
+                                            <th className="px-6 py-3">Lokasi (Kolom F)</th>
+                                            <th className="px-6 py-3">Carrier (Kolom R)</th>
+                                            <th className="px-6 py-3 text-right">Net Weight ({weightUnit}) (Aggregat Kolom I)</th>
+                                            <th className="px-6 py-3">Tanggal Kirim (Kolom M)</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        {filteredData.map((row, idx) => (
+                                            <tr key={idx} className="bg-white border-b hover:bg-gray-50">
+                                                <td className="px-6 py-3 font-medium text-gray-900">{row.shipmentNumber}</td>
+                                                <td className="px-6 py-3">{row.customerName}</td>
+                                                <td className="px-6 py-3">{row.location}</td>
+                                                <td className="px-6 py-3">
+                                                    <span className={`px-2 py-1 rounded-full text-xs font-semibold ${row.carrier === 'TBA' ? 'bg-red-100 text-red-800' : 'bg-blue-100 text-blue-800'}`}>
+                                                        {row.carrier}
+                                                    </span>
+                                                </td>
+                                                <td className="px-6 py-3 text-right font-mono text-gray-800">{formatWeight(row.weight, weightUnit)}</td>
+                                                <td className="px-6 py-3">{row.shipmentDate ? row.shipmentDate.toLocaleDateString('id-ID') : '-'}</td>
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+
+                    </main>
+                </div>
+            );
+        };
+
+        ReactDOM.createRoot(document.getElementById('root')).render(<App />);
+    </script>
+</body>
+</html>
